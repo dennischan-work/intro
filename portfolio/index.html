@@ -259,7 +259,7 @@ dialog::backdrop{background:#091422cc}
 <dialog id="tele" aria-label="影片"></dialog>
 <dialog id="look" aria-label="放大照片"><div class="bar"><button type="button" data-step="-1">上一張</button><button class="sp" type="button" data-step="1">下一張</button><button type="button" data-x autofocus>關閉</button></div><img alt=""><p aria-live="polite"></p></dialog>
 
-<script src="works.js?v=dfb47b35"></script>
+<script src="works.js?v=45a56f82"></script>
 <script src="solid.js?v=2874612b"></script>
 <script>
 {
@@ -270,11 +270,11 @@ const src = n => A + n + (n.startsWith('px/') ? '.png' : '.jpg');
 /* 桌機與手機各有一張構圖：寬、高、畫面大約看得到幾格 */
 const MAP = {
   d: { w: 480, h: 7910, see: 380, hero: [84, 32, 200, 34], foot: [258, 7808, 130],
-    trips: [{ at: [84, 2736, 312], h: 180, img: 'map-tw-d', t: '2022 從香港搬到臺北', pins: [{ city: '香港', x: 12.5, y: 21.5, dx: -4.5, dy: -3 }, { city: '臺北', x: 48, y: 9.5, dx: 1.2, dy: -2.2 }] },
+    trips: [{ at: [84, 2512, 312], h: 180, img: 'map-tw-d', t: '2022 從香港搬到臺北', pins: [{ city: '香港', x: 12.5, y: 21.5, dx: -4.5, dy: -3 }, { city: '臺北', x: 48, y: 9.5, dx: 1.2, dy: -2.2 }] },
       { at: [84, 6746, 312], h: 176, img: 'map-pa-d', t: '2004 從溫哥華回到香港', pins: [{ city: '溫哥華', x: 47.5, y: 19.5, dx: 3, dy: 8.6 }, { city: '香港', x: 12.5, y: 21.5, dx: -4.5, dy: -3 }] }],
     mv: [['cloud', 132, 72, 150, -80, 500, 0], ['cloud2', 24, 48, 190, -60, 500, -90], ['plane', 150, 53, 46, 500, -60, -8, 1], ['car', 1783, 37, 9, -60, 500, 0], ['car2', 1783, 37, 9, -60, 500, -2.6], ['car3', 1783, 37, 9, -60, 500, -5.8], ['ferry', 5192, 64, 70, -80, 500, -30], ['seaplane', 7080, 34, 40, -60, 500, -12]] },
   m: { w: 240, h: 10478, see: 150, hero: [54, 28, 140, 27], foot: [48, 10352, 144],
-    trips: [{ at: [46, 3738, 148], h: 128, img: 'map-tw-m', t: '2022 從香港搬到臺北', pins: [{ city: '香港', x: 7.5, y: 19.5, dx: -2.5, dy: -4 }, { city: '臺北', x: 26.5, y: 9.5, dx: .8, dy: -2.2 }] },
+    trips: [{ at: [46, 3326, 148], h: 128, img: 'map-tw-m', t: '2022 從香港搬到臺北', pins: [{ city: '香港', x: 7.5, y: 19.5, dx: -2.5, dy: -4 }, { city: '臺北', x: 26.5, y: 9.5, dx: .8, dy: -2.2 }] },
       { at: [46, 9288, 148], h: 118, img: 'map-pa-m', t: '2004 從溫哥華回到香港', pins: [{ city: '溫哥華', x: 26, y: 14.5, dx: 0, dy: 6.8 }, { city: '香港', x: 7.5, y: 18.5, dx: -2.5, dy: -4 }] }],
     mv: [['cloud2', 150, 48, 90, -60, 260, -30], ['plane', 118, 53, 30, 260, -60, -6, 1], ['car', 2381, 37, 7, -50, 260, 0], ['car2', 2381, 37, 7, -50, 260, -3.4], ['ferry', 7070, 64, 40, -80, 260, -14], ['seaplane', 9570, 34, 26, -60, 260, -8]] }
 };
@@ -356,6 +356,7 @@ function hud() {
   const y = (scrollY + innerHeight * .5) / u, city = cityAt(y);
   let c = W.find(w => w.city === city && w.id !== 'tour');
   for (const w of W) if ((w.city === city || w.id === 'tour') && w[mode][1] <= y && (city === '臺北' || w.id !== 'tour')) c = w;
+  const near = spot().id, me = W.find(w => w.id === near && w.city === city && w.id !== 'tour'); if (me) c = me;   // 年份跟著 Den 正在介紹的那一件
   const left = pool().filter(w => goal(w) > scrollY + 8).length, more = P.path ? (left ? '下一件' : '看完了') : left && scrollY + innerHeight < document.documentElement.scrollHeight - 8 ? '下一件' : '回到頂端';
   P.step?.(left);
   $('#next').textContent = $('#say [data-next]').textContent = more;
@@ -375,7 +376,7 @@ function spot() {                                             // 畫面中央最
     { id: 'hi', y: M.hero[1] + 60, say: '嗨，我是 Den。從音樂走進影音、品牌與現場活動。選個方向，我帶你看。' },
     { id: 's1', y: M.trips[0].at[1] + 60, say: '2022 年，我從香港搬到臺北。接下來是香港時期的作品。' },
     { id: 's2', y: M.trips[1].at[1] + 60, say: '2004 年，我從溫哥華回到香港。接下來是溫哥華時期的作品。' },
-    ...W.map(w => ({ id: w.id, y: w[mode][1] + 50, x: w[mode][0] + w[mode][2] / 2, say: w.say }))];
+    ...W.map(w => ({ id: w.id, y: w[mode][1] + (mode === 'd' && w.mid || 50), x: w[mode][0] + w[mode][2] / 2, say: w.say }))];
   return all.reduce((a, b) => Math.abs(b.y - mid) < Math.abs(a.y - mid) ? b : a);
 }
 function speak(t, row) {
