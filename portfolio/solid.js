@@ -141,11 +141,12 @@ function spin(el, name) {
   let ry = 30, rx = 7, vy = 0, hold = null, goal = null, moved = 0, idle = !calm, t0 = performance.now();
   const put = () => { el.style.setProperty('--ry', ry + 'deg'); el.style.setProperty('--rx', rx + 'deg'); const r = ry * Math.PI / 180; el.style.setProperty('--lit', (.5 + .5 * Math.sin(r - .2)).toFixed(3)); el.style.setProperty('--sh', (-Math.sin(r) * 14).toFixed(1) + 'px'); };
   const flip = () => { idle = false; goal = Math.round((ry - 30) / 180) * 180 + 30 + 180; if (calm) { ry = goal; goal = null; put(); } };
-  const loop = now => { if (!el.isConnected) return; requestAnimationFrame(loop);
-    if (hold) return; if (goal !== null) { ry += (goal - ry) * .13; if (Math.abs(goal - ry) < .3) { ry = goal; goal = null; } } else if (Math.abs(vy) > .05) { ry += vy; vy *= .94; } else if (idle) { ry = 30 + Math.sin((now - t0) / 1500) * 14; } put(); };
+  let prev = t0;
+  const loop = now => { if (!el.isConnected) return; requestAnimationFrame(loop); const dt = Math.min(.05, (now - prev) / 1000); prev = now;
+    if (hold) return; if (goal !== null) { ry += (goal - ry) * (1 - Math.exp(-dt * 5)); if (Math.abs(goal - ry) < .3) { ry = goal; goal = null; } } else if (Math.abs(vy) > 3) { ry += vy * dt; vy *= Math.exp(-dt * 2); } else if (idle) { ry = 30 + Math.sin((now - t0) / 1500) * 14; } put(); };
   el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', name + '，可以轉動，按 Enter 翻面');
   el.addEventListener('pointerdown', e => { hold = { x: e.clientX, y: e.clientY, ry, rx }; moved = 0; vy = 0; goal = null; idle = false; el.setPointerCapture(e.pointerId); });
-  el.addEventListener('pointermove', e => { if (!hold) return; const n = hold.ry + (e.clientX - hold.x) * .7; moved = Math.max(moved, Math.abs(e.clientX - hold.x), Math.abs(e.clientY - hold.y)); vy = (n - ry) * .6; ry = n; if (e.pointerType === 'mouse') rx = Math.max(-35, Math.min(35, hold.rx - (e.clientY - hold.y) * .4)); put(); });
+  el.addEventListener('pointermove', e => { if (!hold) return; const n = hold.ry + (e.clientX - hold.x) * .7; moved = Math.max(moved, Math.abs(e.clientX - hold.x), Math.abs(e.clientY - hold.y)); const m = performance.now(); if (hold.t && m > hold.t) vy = Math.max(-260, Math.min(260, vy * .6 + (n - ry) / (m - hold.t) * 400)); hold.t = m; ry = n; if (e.pointerType === 'mouse') rx = Math.max(-35, Math.min(35, hold.rx - (e.clientY - hold.y) * .4)); put(); });
   el.addEventListener('pointerup', () => { hold = null; if (moved < 6) flip(); }); el.addEventListener('pointercancel', () => hold = null);
   el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
   put(); if (!calm) requestAnimationFrame(loop); return el;
@@ -159,39 +160,110 @@ function medal() {
   const N = 12; return spin(node('solid medal', `<div class="turnbox">${Array.from({ length: N }, (_, i) => `<i class="cut" style="--i:${i}"></i>`).join('')}<img class="face front" src="${A}medal-cut.png" alt="" draggable="false"><div class="face rear"><span>1998<br>100 公尺蛙式<br>亞軍</span></div></div>`), '1998 BC 省賽獎牌');
 }
 /* ---------- 三、積木版 Den：拖著他就會變成立體，放手轉回正面 ---------- */
+/* 四階色塊的明暗，和原圖同一組顏色 */
+const TONE = Object.fromEntries(Object.entries({
+  skin: '#ffe0c4 #f6cfae #e3b08e #c88d70 #a06a58', hair: '#6f7ba0 #5b6688 #343a50 #282828 #1a1519', white: '#ffffff #f3f4f6 #d8dce2 #b3b9c4 #8b929f', cuff: '#dfe3e9 #ccd1d9 #b3b9c4 #9aa1ae #7c828b',
+  sweater: '#9aa0a9 #8b9099 #7c828b #676c74 #555a61', yellow: '#fffbb4 #fff686 #f3e02a #dbc717 #baa70f', sole: '#b3b9c4 #9aa0a9 #8b929f #7c828b #676c74', green: '#74834b #606d3b #55622f #434c29 #353d1f',
+  tan: '#cdbc80 #b7a66b #a3925c #857950 #665c3c', brown: '#5f4d39 #4d3d2c #443526 #382b1f #2b2118', black: '#383838 #2c2c2c #282828 #1f1f1f #1a1519', eye: '#1a1519 #1a1519 #1a1519 #1a1519 #1a1519', shine: '#ffffff #ffffff #ffffff #f3f4f6 #d8dce2',
+  mouth: '#b06a5e #b06a5e #a35f55 #8c4f48 #7a443f', blush: '#fbb9a4 #f6b39d #e79f88 #cf8670 #a96a58', seam: '#b3b9c4 #a3aab6 #8b929f #7c828b #676c74', nose: '#e3b08e #dca583 #c88d70 #b17a61 #8f5d4d', strand: '#4a5472 #3f4762 #282c3c #1f1f22 #141116', lace: '#ffffff #ffffff #f3f4f6 #d8dce2 #b3b9c4', stitch: '#8b929f #8b929f #8b929f #7c828b #676c74'
+}).map(([k, v]) => [k, v.split(' ').map(rgb)]));
+const STEP = { hair: [.93, .12, -.22, -.55], strand: [.93, .12, -.22, -.55], skin: [.97, .34, -.02, -.4], white: [.985, .12, -.12, -.42], cuff: [.985, .3, -.05, -.4], sweater: [.99, .8, -.05, -.4], yellow: [.9, .5, -.05, -.45] }, STEP0 = [.93, .25, -.1, -.45], INK = [26, 21, 25];
+
+let denModel = null;      // 頁面上每個 Den 共用同一份模型
+const loadDen = () => denModel ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'den3d.js?v=69376276'; s.onerror = no; s.onload = () => {
+  const D = window.DEN3D, { w, d, h } = D, v = new Uint8Array(w * d * h), part = {};
+  /* 把形狀抹柔後取坡度，就是每一塊朝哪個方向，明暗才會是一大片一大片的 */
+  const slope = (v, w, d, h) => {
+    let a = Float32Array.from(v, q => q ? 1 : 0), b = new Float32Array(a.length); const soft = (st, len, r) => { const lines = a.length / len; for (let q = 0, k = 0; k < lines; k++) { q = st === 1 ? k * w : st === w ? (k % w) + Math.floor(k / w) * w * d : k; let sum = 0; for (let t = 0; t <= r && t < len; t++) sum += a[q + t * st]; for (let t = 0; t < len; t++) { b[q + t * st] = sum; if (t + r + 1 < len) sum += a[q + (t + r + 1) * st]; if (t - r >= 0) sum -= a[q + (t - r) * st]; } } [a, b] = [b, a]; for (let q = 0; q < a.length; q++) a[q] /= 2 * r + 1; };
+    for (const r of [3, 3]) { soft(1, w, r); soft(w, d, r); soft(w * d, h, r); }
+    const nx = new Int8Array(v.length), ny = new Int8Array(v.length), nz = new Int8Array(v.length); for (let q = w * d; q < v.length - w * d; q++) if (v[q] > 1) { const x = a[q - 1] - a[q + 1], y = a[q - w] - a[q + w], z = a[q - w * d] - a[q + w * d], l = 127 / (Math.hypot(x, y, z) || 1); nx[q] = x * l; ny[q] = y * l; nz[q] = z * l; }
+    return { nx, ny, nz };
+  };
+  /* 零件：頭身、左右手、左右腳。每個零件四周留 4 格空位，坡度才算得準 */
+  for (const [k, p] of Object.entries(D.part)) {
+    const [pw, pd, ph] = p.dim, [X, Y, Z] = p.at, f = new Uint8Array(pw * pd * ph), W = pw + 8, E = pd + 8, H = ph + 8, o = new Uint8Array(W * E * H); let i = 0;
+    for (const [, c, n] of p.v.matchAll(/([A-Z])(\d*)/g)) f.fill(c.charCodeAt(0) - 65, i, i += +n || 1);
+    for (let z = 0, q = 0; z < ph; z++) for (let y = 0; y < pd; y++) for (let x = 0; x < pw; x++, q++) if (f[q]) { o[x + 4 + W * (y + 4 + E * (z + 4))] = f[q]; const t = X + x + w * (Y + y + d * (Z + z)); if (!v[t]) v[t] = f[q]; }
+    part[k] = { v: o, dim: [W, E, H], at: [X - 4, Y - 4, Z - 4], ...slope(o, W, E, H) };
+  }
+  ok({ w, d, h, part, hair: [0, 0, ...D.mat.map(m => m === 'hair' || m === 'strand' ? 1 : 0)], cx: D.cx, cy: D.cy, v, ...slope(v, w, d, h), tone: [null, TONE.white, ...D.mat.map(m => TONE[m])], step: [null, STEP0, ...D.mat.map(m => STEP[m] || STEP0)] });
+}; document.head.append(s); });
+
+/* 會動的 Den：手腳各自繞肩膀、髖部轉。arm＝往外張開，swing＝前後擺；單位都是弧度 */
+const JOINT = { la: [18, 28.5, 76], ra: [56, 28.5, 76], ll: [28, 29, 36], rl: [46, 29, 36] };
+function actor() {
+  const S = 208, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), img = g.createImageData(S, S), px = img.data, deep = new Float32Array(S * S), kind = new Uint8Array(S * S); let M = null; loadDen().then(m => M = m).catch(() => {});
+  return { cv, S, get ready() { return !!M; }, draw({ yaw = 0, pitch = .1, arm = [0, 0], swing = [0, 0], leg = [0, 0], kick = [0, 0] }) {
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), c = Math.cos(yaw), n = Math.sin(yaw), O = [M.cx, M.cy, 75]; px.fill(0); deep.fill(1e9); kind.fill(0);
+    const F = [-n * cp, c * cp, -sp], R = [c, n, 0], U = [-n * sp, c * sp, cp], L = [c * -.6 + n * .5, n * -.6 - c * .5, .62];
+    for (const [name, p] of Object.entries(M.part)) {
+      const J = JOINT[name], i = name[0] === 'l' ? 0 : 1, isArm = name[1] === 'a', out = J ? (isArm ? arm : leg)[i] * (i ? -1 : 1) : 0, sw = J ? (isArm ? swing : kick)[i] : 0, a = Math.cos(out), b = Math.sin(out), e = Math.cos(sw), f = Math.sin(sw), piv = J || O;
+      /* 先前後擺（繞 x），再往外張（繞 y）；這裡用反方向把視線帶回零件自己的座標 */
+      const back = q => { const x = q[0] * a - q[2] * b, z = q[0] * b + q[2] * a; return [x, q[1] * e + z * f, -q[1] * f + z * e]; }, fr = back(F), rt = back(R), up = back(U), li = back(L), q0 = back([O[0] - piv[0], O[1] - piv[1], O[2] - piv[2]]), base = [0, 1, 2].map(k => q0[k] + piv[k] - p.at[k]), dim = p.dim, [w, d] = dim, v = p.v;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let k = 0; k < 8; k++) { const t = [k & 1 ? dim[0] : 0, k & 2 ? dim[1] : 0, k & 4 ? dim[2] : 0].map((u, m) => u - base[m]), x = t[0] * rt[0] + t[1] * rt[1] + t[2] * rt[2], y = t[0] * up[0] + t[1] * up[1] + t[2] * up[2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      x0 = Math.max(1, Math.floor(S / 2 + x0)); x1 = Math.min(S - 1, Math.ceil(S / 2 + x1)); const top = Math.max(1, Math.floor(S / 2 - y1)), bot = Math.min(S - 1, Math.ceil(S / 2 - y0));
+      const safe = fr.map(q => Math.abs(q) < 1e-7 ? 1e-7 : q), [fx, fy, fz] = safe, sx = fx > 0 ? 1 : -1, sy = fy > 0 ? 1 : -1, sz = fz > 0 ? 1 : -1, ix = 1 / fx, iy = 1 / fy, iz = 1 / fz, ax = Math.abs(ix), ay = Math.abs(iy), az = Math.abs(iz), wd = w * d, hx = dim[0] - 4, hy = dim[1] - 4, hz = dim[2] - 4, { nx, ny, nz } = p, lx = li[0], ly = li[1], lz = li[2], kx = sx, ky = sy * w, kz = sz * wd;
+      for (let Y = top; Y < bot; Y++) { const B = S / 2 - Y - .5; for (let X = x0; X < x1; X++) {
+        const A = X + .5 - S / 2, at = Y * S + X, ox = base[0] + rt[0] * A + up[0] * B - fx * 220, oy = base[1] + rt[1] * A + up[1] * B - fy * 220, oz = base[2] + rt[2] * A + up[2] * B - fz * 220;
+        const ax0 = ((sx > 0 ? 4 : hx) - ox) * ix, ax1 = ((sx > 0 ? hx : 4) - ox) * ix, ay0 = ((sy > 0 ? 4 : hy) - oy) * iy, ay1 = ((sy > 0 ? hy : 4) - oy) * iy, az0 = ((sz > 0 ? 4 : hz) - oz) * iz, az1 = ((sz > 0 ? hz : 4) - oz) * iz;
+        let t = Math.max(ax0, ay0, az0); const t1 = Math.min(ax1, ay1, az1), far = deep[at]; if (t >= t1 || t >= far) continue;
+        let cx = Math.floor(ox + fx * (t + 1e-4)), cy = Math.floor(oy + fy * (t + 1e-4)), cz = Math.floor(oz + fz * (t + 1e-4)); if (cx < 4) cx = 4; else if (cx >= hx) cx = hx - 1; if (cy < 4) cy = 4; else if (cy >= hy) cy = hy - 1; if (cz < 4) cz = 4; else if (cz >= hz) cz = hz - 1;
+        let tx = ((sx > 0 ? cx + 1 : cx) - ox) * ix, ty = ((sy > 0 ? cy + 1 : cy) - oy) * iy, tz = ((sz > 0 ? cz + 1 : cz) - oz) * iz, id = cx + w * cy + wd * cz;
+        while (t < t1 && t < far) {
+          const k = v[id];
+          if (k) { const l = (nx[id] * lx + ny[id] * ly + nz[id] * lz) / 127, s = M.step[k], C = M.tone[k][l > s[0] ? 0 : l > s[1] ? 1 : l > s[2] ? 2 : l > s[3] ? 3 : 4], j = at * 4; px[j] = C[0]; px[j + 1] = C[1]; px[j + 2] = C[2]; px[j + 3] = 255; deep[at] = t; kind[at] = M.hair[k]; break; }
+          if (tx < ty && tx < tz) { t = tx; tx += ax; id += kx; } else if (ty < tz) { t = ty; ty += ay; id += ky; } else { t = tz; tz += az; id += kz; }
+        }
+      } }
+    }
+    for (let Y = 1; Y < S - 1; Y++) for (let X = 1; X < S - 1; X++) { const i = Y * S + X, z = deep[i], m = Math.min(deep[i - 1], deep[i + 1], deep[i - S], deep[i + S]); if (z > 1e8 ? m < 1e8 : z - m > (kind[i] ? 9 : 5)) { const C = z < 1e8 && kind[i] ? TONE.hair[3] : INK, j = i * 4; px[j] = C[0]; px[j + 1] = C[1]; px[j + 2] = C[2]; px[j + 3] = 255; } }
+    g.putImageData(img, 0, 0); return cv;
+  } };
+}
+
 function den(btn) {
-  let M = null, wait = null, yaw = 0, vy = 0, hold = null, moved = 0, live = false, rest = 0;
-  const cv = document.createElement('canvas'), Wd = cv.width = 312, Ht = cv.height = 316, g = cv.getContext('2d'), img = g.createImageData(Wd, Ht); btn.append(cv);
-  const load = () => wait ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'den3d.js?v=3af05ff6'; s.onload = () => {
-    const D = window.DEN3D, v = new Uint8Array(D.w * D.d * D.h); let i = 0; for (const [, c, n] of D.v.matchAll(/([A-Za-z])(\d*)/g)) { const k = c < 'a' ? c.charCodeAt(0) - 65 : c.charCodeAt(0) - 71; v.fill(k, i, i += +n || 1); }
-    ok(M = { w: D.w, d: D.d, h: D.h, cy: D.cy, v, pal: [null, ...D.pal.map(rgb)] }); }; s.onerror = no; document.head.append(s); });
+  let M = null, yaw = 0, vy = 0, hold = null, moved = 0, live = false, rest = 0;
+  const cv = document.createElement('canvas'), Wd = cv.width = 156, Ht = cv.height = 158, g = cv.getContext('2d'), img = g.createImageData(Wd, Ht), deep = new Float32Array(Wd * Ht), kind = new Uint8Array(Wd * Ht); btn.append(cv);
+  const load = () => loadDen().then(m => M = m);
   function draw() {
-    const S = 4, P = .16, cp = Math.cos(P), sp = Math.sin(P), c = Math.cos(yaw), n = Math.sin(yaw), px = img.data, { w, d, h, v, pal } = M, cx = 18.25, cy = M.cy, dim = [w, d, h]; px.fill(0);
-    /* 正面朝 -y，鏡頭在 -y 往 +y 看 */
-    const f = [-n * cp, c * cp, -sp], step = f.map(q => q > 0 ? 1 : -1), inv = f.map(q => 1 / Math.max(1e-9, Math.abs(q))), lit = [0, 1].map(q => { const s = -step[q], sx = q ? -n * s : c * s, sy = q ? c * s : n * s; return .9 + .13 * Math.max(0, -sy * .8 - sx * .35); }), e = [0, 0, 0], nt = [0, 0, 0], o = [0, 0, 0];
-    for (let Y = 0; Y < Ht; Y++) for (let X = 0; X < Wd; X++) {
-      const a = (X + .5 - Wd / 2) / S, b = (Ht - 4 - Y) / S; o[0] = cx + c * a - n * sp * b - f[0] * 90; o[1] = cy + n * a + c * sp * b - f[1] * 90; o[2] = b * cp - f[2] * 90;
+    const P = .1, cp = Math.cos(P), sp = Math.sin(P), c = Math.cos(yaw), n = Math.sin(yaw), px = img.data, { w, d, h, v, cx, cy } = M, dim = [w, d, h]; px.fill(0); deep.fill(1e9); kind.fill(0);
+    /* 正面朝 -y，鏡頭在 -y 往 +y 看；光固定從畫面左上前方來 */
+    const f = [-n * cp, c * cp, -sp], step = f.map(q => q > 0 ? 1 : -1), inv = f.map(q => 1 / Math.max(1e-9, Math.abs(q))), lx = c * -.6 + n * .5, ly = n * -.6 - c * .5, lz = .62, e = [0, 0, 0], nt = [0, 0, 0], o = [0, 0, 0];
+    for (let Y = 0; Y < Ht; Y++) for (let X = 24; X < Wd - 24; X++) {
+      const a = X + .5 - Wd / 2, b = Ht - 1 - Y - .5; o[0] = cx + c * a - n * sp * b - f[0] * 200; o[1] = cy + n * a + c * sp * b - f[1] * 200; o[2] = b * cp - f[2] * 200;
       let t0 = -1e9, t1 = 1e9, ax = 2; for (let q = 0; q < 3; q++) { const k = Math.abs(f[q]) < 1e-9 ? 1e-9 : f[q], A = -o[q] / k, B = (dim[q] - o[q]) / k, lo = A < B ? A : B, up = A < B ? B : A; if (lo > t0) { t0 = lo; ax = q; } if (up < t1) t1 = up; } if (t0 >= t1) continue;
       for (let q = 0; q < 3; q++) { e[q] = Math.max(0, Math.min(dim[q] - 1, Math.floor(o[q] + f[q] * (t0 + 1e-4)))); nt[q] = Math.abs(f[q]) < 1e-9 ? 1e9 : ((f[q] > 0 ? e[q] + 1 : e[q]) - o[q]) / f[q]; }
       let t = t0; for (;;) {
-        const k = v[e[0] + w * (e[1] + d * e[2])];
-        if (k) { const C = pal[k], u = ax === 0 ? o[1] + f[1] * t - e[1] : o[0] + f[0] * t - e[0], r = ax === 2 ? o[1] + f[1] * t - e[1] : o[2] + f[2] * t - e[2], m = (ax === 2 ? 1.07 : lit[ax]) * (u < .2 || r < .2 ? .92 : 1), j = (Y * Wd + X) * 4; px[j] = C[0] * m; px[j + 1] = C[1] * m; px[j + 2] = C[2] * m; px[j + 3] = 255; break; }
+        const i = e[0] + w * (e[1] + d * e[2]), k = v[i];
+        if (k) { const l = (M.nx[i] * lx + M.ny[i] * ly + M.nz[i] * lz) / 127, s = M.step[k], C = M.tone[k][l > s[0] ? 0 : l > s[1] ? 1 : l > s[2] ? 2 : l > s[3] ? 3 : 4], j = (Y * Wd + X) * 4; px[j] = C[0]; px[j + 1] = C[1]; px[j + 2] = C[2]; px[j + 3] = 255; deep[Y * Wd + X] = t; kind[Y * Wd + X] = M.hair[k]; break; }
         ax = nt[0] < nt[1] ? (nt[0] < nt[2] ? 0 : 2) : nt[1] < nt[2] ? 1 : 2; t = nt[ax]; e[ax] += step[ax]; if (e[ax] < 0 || e[ax] >= dim[ax]) break; nt[ax] += inv[ax];
       }
     }
+    /* 深色描邊：外輪廓，還有手臂擋在身體前面的地方 */
+    for (let Y = 1; Y < Ht - 1; Y++) for (let X = 1; X < Wd - 1; X++) { const i = Y * Wd + X, z = deep[i], m = Math.min(deep[i - 1], deep[i + 1], deep[i - Wd], deep[i + Wd]); if (z > 1e8 ? m < 1e8 : z - m > (kind[i] ? 9 : 5)) px.set([...(z < 1e8 && kind[i] ? TONE.hair[3] : INK), 255], i * 4); }
+    for (let y = -4; y <= 4; y++) for (let x = -29; x <= 29; x++) if ((x / 29) ** 2 + (y / 4.4) ** 2 < 1) { const Y = Ht - 5 + y, j = (Y * Wd + Wd / 2 + x) * 4; if (Y < Ht && !px[j + 3]) { px[j] = 8; px[j + 1] = 14; px[j + 2] = 30; px[j + 3] = 96; } }      // 腳下的影子
     g.putImageData(img, 0, 0);
   }
-  const end = () => { live = false; yaw = vy = 0; btn.classList.remove('solidden'); };
-  const loop = now => { if (!live) return; requestAnimationFrame(loop);
-    if (!hold) { if (Math.abs(vy) > .004) { yaw += vy; vy *= .95; rest = now; } else if (now - rest > 1100) { const home = Math.round(yaw / (Math.PI * 2)) * Math.PI * 2; yaw += (home - yaw) * .12; if (Math.abs(home - yaw) < .02) return end(); } } draw(); };
-  const start = () => load().then(() => { if (live) return; live = true; rest = performance.now(); draw(); btn.classList.add('solidden'); requestAnimationFrame(loop); });
+  const end = () => { live = false; yaw = vy = 0; btn.classList.remove('solidden', 'hint'); };
+  /* 速度都照時間算，120Hz 的螢幕才不會快一倍 */
+  let prev = 0, act = null;
+  const loop = now => { if (!live) return; requestAnimationFrame(loop); const dt = Math.min(.05, (now - prev) / 1000); if (dt < .015) return; prev = now;
+    if (act) { const k = Math.min(1, (now - act.t0) / act.ms), e = k * k * (3 - 2 * k); yaw = act.from + (act.to - act.from) * e; if (k === 1) { act = null; return end(); } }
+    else if (!hold) { if (Math.abs(vy) > .12) { yaw += vy * dt; vy *= Math.exp(-dt * 1.5); rest = now; }
+      else if (now - rest > 1500) { const home = Math.round(yaw / (Math.PI * 2)) * Math.PI * 2, d = Math.abs(home - yaw); act = { t0: now, ms: Math.max(500, d * 620), from: yaw, to: home }; } } draw(); };
+  const start = () => load().then(() => { if (live) return; live = true; rest = prev = performance.now(); draw(); btn.classList.add('solidden'); requestAnimationFrame(loop); });
   btn.addEventListener('pointerenter', load, { once: true });
-  btn.addEventListener('pointerdown', e => { hold = { x: e.clientX, yaw }; moved = 0; vy = 0; load(); });
-  addEventListener('pointermove', e => { if (!hold) return; moved = Math.max(moved, Math.abs(e.clientX - hold.x)); if (moved < 6) return; if (!live) { start(); btn.setPointerCapture?.(e.pointerId); } const q = hold.yaw + (e.clientX - hold.x) / btn.clientWidth * 3.6; vy = (q - yaw) * .5; yaw = q; });
-  const drop = () => { hold = null; rest = performance.now(); }; addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+  let lx = 0, lt = 0;
+  btn.addEventListener('pointerdown', e => { act = null; hold = { x: e.clientX, yaw }; moved = 0; vy = 0; lt = 0; load(); });
+  addEventListener('pointermove', e => { if (!hold) return; moved = Math.max(moved, Math.abs(e.clientX - hold.x)); if (moved < 6) return; if (!live) { start(); btn.setPointerCapture?.(e.pointerId); } const q = hold.yaw + (e.clientX - hold.x) / btn.clientWidth * 2.2, n = performance.now(); if (lt && n > lt) vy = Math.max(-2.4, Math.min(2.4, vy * .6 + (q - yaw) / (n - lt) * 1000 * .4)); lt = n; yaw = q; });
+  const drop = () => { if (!hold) return; hold = null; rest = performance.now(); if (rest - lt > 90) vy = 0; }; addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
   btn.addEventListener('click', e => { if (moved >= 6) { e.stopImmediatePropagation(); e.preventDefault(); moved = 0; } }, true);
   btn.addEventListener('dragstart', e => e.preventDefault());
-  return { turn(q) { return load().then(() => { yaw = q; draw(); btn.classList.add('solidden'); }); }, end };
+  /* 自己轉：開場慢慢轉一圈；走到定點時，從側面轉回正面 */
+  const play = (from, to, ms) => load().then(() => { if (calm || hold || live) return; yaw = from; act = { t0: performance.now(), ms, from, to }; start(); }).catch(() => {});
+  const stop = () => { if (act && !hold) { act = null; btn.classList.remove('hint'); end(); } };
+  if (!calm) setTimeout(() => load().catch(() => {}), 1200);
+  return { stop, show: () => { btn.classList.add('hint'); play(0, Math.PI * 2, 5200); }, face: side => M && play(side * -1.35, 0, 850), turn(q) { return load().then(() => { yaw = q; draw(); btn.classList.add('solidden'); }); }, end };
 }
-return { island, cd, medal, den };
+return { island, cd, medal, den, actor };
 })();

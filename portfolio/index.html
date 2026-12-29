@@ -141,7 +141,7 @@ a{color:inherit}button{font:inherit;color:inherit}
 #den{pointer-events:auto;position:absolute;left:0;bottom:calc(100% + 2px);width:calc(156px*var(--z));height:calc(158px*var(--z));padding:0;border:0;cursor:pointer;background:url(assets/px/den.png) 0 calc(-158px*var(--z)*var(--r,0))/calc(624px*var(--z)) calc(948px*var(--z)) no-repeat;image-rendering:pixelated;animation:step var(--f,.6s) steps(4) infinite;transform:translateX(var(--at,0px)) scaleX(var(--flip,1));transition:transform var(--go,0s) linear}
 @keyframes step{from{background-position-x:0}to{background-position-x:calc(-624px*var(--z))}}
 #den{touch-action:pan-y;user-select:none;-webkit-user-select:none}#den canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;visibility:hidden}#den.solidden{background-image:none;cursor:grabbing}#den.solidden canvas{visibility:visible}
-#den::after{content:"拖著我轉";position:absolute;left:50%;top:-26px;translate:-50% 0;padding:0 8px;background:var(--yellow);color:var(--night);font:700 13px/22px var(--text);white-space:nowrap;opacity:0;pointer-events:none}@media(hover:hover){#den:hover::after{opacity:1}#den.solidden::after{opacity:0!important}}
+#den::after{content:"拖著我轉";position:absolute;left:50%;top:-26px;translate:-50% 0;padding:0 8px;background:var(--yellow);color:var(--night);font:700 13px/22px var(--text);white-space:nowrap;opacity:0;pointer-events:none}@media(hover:hover){#den:hover::after{opacity:1}#den.solidden:not(.hint)::after{opacity:0!important}}#den.hint::after{opacity:1}
 #den.still{animation:none;background-position-x:calc(-156px*var(--z))}
 #guide.off #say{visibility:hidden}#guide.off #den{bottom:0}
 #next{display:none}#guide.off~#next{display:block}
@@ -154,7 +154,7 @@ footer a{display:inline-block;padding:.35em .3em;text-underline-offset:.25em}foo
 /* 視窗 */
 dialog{border:0;padding:0;color:var(--ink);background:var(--night);max-width:none;max-height:none;margin:auto;box-shadow:0 0 0 4px var(--cream),0 0 0 8px var(--night)}
 dialog::backdrop{background:#091422cc}
-.anim dialog[open]{animation:grow .32s cubic-bezier(.3,1.25,.5,1)}.anim dialog[open]::backdrop{animation:dim .3s steps(5)}
+.anim dialog[open]:not(.warped){animation:grow .32s cubic-bezier(.3,1.25,.5,1)}.anim dialog[open]:not(.warped)::backdrop{animation:dim .3s steps(5)}
 @keyframes grow{from{transform:scale(.18);opacity:.3}}@keyframes dim{from{opacity:0}}
 .anim .turn{animation:turn .3s steps(6)}@keyframes turn{from{transform:translateX(calc(var(--dir,1)*60px));opacity:0}}
 #case{width:min(960px,100vw - 40px);height:min(100dvh - 40px,1100px);overflow:hidden auto;overscroll-behavior:contain}
@@ -221,7 +221,7 @@ dialog::backdrop{background:#091422cc}
 @media(max-width:600px){#case .facts{grid-template-columns:1fr 1fr}#case{width:100vw;height:100dvh}dialog{box-shadow:none}.hud{font-size:16px;height:44px;top:max(8px,env(safe-area-inset-top))}#now{left:11px}#open,#next{right:11px}.bar button{padding:0 11px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.mv{display:none}}
 </style>
-<link rel="stylesheet" href="play.css?v=db1a3d72">
+<link rel="stylesheet" href="play.css?v=e9e6adeb">
 </head>
 <body>
 <div class="hud" id="now" aria-hidden="true"><b>2026</b><span>臺北</span></div>
@@ -251,8 +251,8 @@ dialog::backdrop{background:#091422cc}
 <dialog id="tele" aria-label="影片"></dialog>
 <dialog id="look" aria-label="放大照片"><div class="bar"><button type="button" data-step="-1">上一張</button><button class="sp" type="button" data-step="1">下一張</button><button type="button" data-x autofocus>關閉</button></div><img alt=""><p aria-live="polite"></p></dialog>
 
-<script src="works.js?v=78e6c610"></script>
-<script src="solid.js?v=60c54efb"></script>
+<script src="works.js?v=4f645e88"></script>
+<script src="solid.js?v=2874612b"></script>
 <script>
 {
 const $ = s => document.querySelector(s), W = window.WORKS, A = 'assets/';
@@ -336,7 +336,9 @@ $('#stage').addEventListener('click', e => {
 
 /* 左上角年份牌：顯示目前滑到哪一年、哪座城市 */
 let tick = 0;
-const goal = w => w[mode][1] * u - innerHeight * (mode === 'm' && w.poster ? .11 : .2);   // 手機上直式海報停高一點，說明才不會被 Den 擋住
+let feet = {}; const low = id => feet[id] ??= (k => k ? k.offsetTop + k.offsetHeight + $('#stage').offsetTop : 0)($('#k-' + id));
+const goal = w => { const y = w[mode][1] * u, up = innerHeight * (mode === 'm' && w.poster ? .11 : .2), say = $('#say').offsetHeight; return Math.max(y - up, Math.min(low(w.id) - (innerHeight - Math.max(say, innerWidth < 900 ? 165 : 140) - 56), y + 30)); };   // 直式海報停高一點，作品名稱才不會被 Den 的對話框擋住
+addEventListener('resize', () => { feet = {}; }); document.fonts?.ready.then(() => { feet = {}; });
 const pool = () => P.path ? W.filter(w => P.path.ids.includes(w.id)) : W;   // 選了導覽路線，就只走那幾件
 const hop = () => { const w = pool().filter(w => goal(w) > scrollY + 8).reduce((a, b) => a && goal(a) <= goal(b) ? a : b, undefined);   // 位置最近的下一件
   if (P.path && !w) return P.finish(); const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 8; scrollTo({ top: w && !end ? goal(w) : 0, behavior: calm ? 'instant' : 'smooth' }); };
@@ -362,7 +364,7 @@ let topic = '', lastY = scrollY, rest = 0, typing = 0, here = null, trip = 0;
 const pose = (row, sec = .6, still = false) => { den.style.setProperty('--r', row); den.style.setProperty('--f', sec + 's'); den.classList.toggle('still', still); };
 function spot() {                                             // 畫面中央最近的是誰
   const M = MAP[mode], mid = (scrollY + innerHeight * .42) / u, all = [
-    { id: 'hi', y: M.hero[1] + 60, say: '嗨，我是 Den。這是我的作品集，選一個方向，我帶你看相關作品。' },
+    { id: 'hi', y: M.hero[1] + 60, say: '嗨，我是 Den。從音樂走進影音、品牌與現場活動。選個方向，我帶你看。' },
     { id: 's1', y: M.trips[0].at[1] + 60, say: '2022 年，我從香港搬到臺北。接下來是香港時期的作品。' },
     { id: 's2', y: M.trips[1].at[1] + 60, say: '2004 年，我從溫哥華回到香港。接下來是溫哥華時期的作品。' },
     ...W.map(w => ({ id: w.id, y: w[mode][1] + 50, x: w[mode][0] + w[mode][2] / 2, say: w.say }))];
@@ -376,10 +378,10 @@ function speak(t, row) {
 }
 function walkTo(x, then) {                                    // 先側身走過去，到了再開口
   const from = here ?? 0, far = Math.abs(x - from), t = calm || far < 24 ? 0 : Math.min(1.1, far / 420); here = x;
-  den.style.setProperty('--flip', t && x > from ? -1 : 1); den.style.setProperty('--go', '0s');
+  if (t) P.den3?.stop(); den.style.setProperty('--flip', t && x > from ? -1 : 1); den.style.setProperty('--go', '0s');
   if (t) { pose(3, .5); den.style.setProperty('--go', t + 's'); }
   den.style.setProperty('--at', Math.round(x) + 'px'); P.stood = [x, t]; P.follow?.(x, t); clearTimeout(trip);
-  trip = setTimeout(() => { den.style.setProperty('--go', '0s'); den.style.setProperty('--flip', 1); then(); }, t * 1000);
+  trip = setTimeout(() => { den.style.setProperty('--go', '0s'); den.style.setProperty('--flip', 1); if (t) P.den3?.face(x > from ? 1 : -1); then(); }, t * 1000);
 }
 function arrive(force) {
   const p = spot(); if (p.id === topic && !force) { pose(den.dataset.row || 0, 2.4, +den.dataset.row > 3); return; }
@@ -394,7 +396,7 @@ function arrive(force) {
 }
 function lead() {                                             // 捲動時跟著走，停下來才介紹
   if (P.walking) return;
-  const d = scrollY - lastY; lastY = scrollY;
+  const d = scrollY - lastY; lastY = scrollY; if (Math.abs(d) > 1) P.den3?.stop();
   if (Math.abs(d) > 1 && !calm) { clearTimeout(trip); clearInterval(typing); den.style.setProperty('--flip', 1); pose(d > 0 ? 1 : 2, .42); if (spot().id !== topic) line.replaceChildren(); else if (!line.textContent || line.querySelector('i')?.textContent) topic = ''; }   // 話還沒說完就被打斷，停下來要重說
   clearTimeout(rest); rest = setTimeout(() => arrive(), topic ? 170 : 350);
 }
@@ -437,10 +439,11 @@ addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.ta
 let last = 0;
 function show(id) {
   const i = W.findIndex(w => w.id === id); if (i < 0) return;
+  if (!$('#case').open && P.warp?.(W[i], () => show(id))) return;      // 先跟著 Den 穿過作品圖，再打開內容頁
   const w = W[i], d = $('#case'), vid = m => m.yt || m.mp4, tid = h => h.match(/youtu\.be\/([\w-]{11})/)?.[1];
   const songs = (w.links || []).filter(l => tid(l[1])).map(([t, h]) => ({ yt: tid(h), label: `${w.title}｜YouTube 頻道：${t.match(/（(.+)）/)?.[1] || ''}` }));
   const vids = [...songs, ...(w.media || []).filter(vid)], pics = (w.media || []).filter(m => !vid(m) && !m.press && !m.g), press = (w.media || []).filter(m => m.press), links = (w.links || []).filter(l => !tid(l[1]));
-  const screen = vids.length ? sec(w.song ? '聽這首歌' : '影片', '<div data-tele></div>') : '';
+  const screen = vids.length ? sec(w.song ? '聽這首歌' : w.vh || '影片', '<div data-tele></div>') : '';
   const fact = (k, v) => v ? `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>` : '';
   const facts = `<dl class="facts">${fact('時間', w.period || w.year + ' 年')}${fact('地點', w.place || w.city)}${w.song ? fact('演唱', w.co) + fact('我的角色', w.role) + fact('專輯', w.album) + fact('作詞', w.lyric) + fact('作曲', w.music) + fact('編曲', w.arr) + fact('監製', w.prod) : fact('單位', w.co) + fact('合作對象', w.org === w.co ? '' : w.org) + fact('我的角色', w.role)}</dl>`;
   d.innerHTML = `<div class="bar"><button type="button" data-go="${W[i - 1]?.id || ''}"${i ? '' : ' disabled'}>較新</button><button class="sp" type="button" data-go="${W[i + 1]?.id || ''}"${W[i + 1] ? '' : ' disabled'}>較舊</button><button type="button" data-x>關閉</button></div>
@@ -463,7 +466,7 @@ function show(id) {
     const k = $('#k-' + id).getBoundingClientRect(), seen = k.bottom > 0 && k.top < innerHeight; d.showModal();
     const r = [d.offsetLeft, d.offsetTop]; d.style.transformOrigin = seen ? `${k.left + k.width / 2 - r[0]}px ${k.top + k.height / 2 - r[1]}px` : '50% 50%';
   } else { const n = d.querySelector('.in'); n.style.setProperty('--dir', i > last ? 1 : -1); n.classList.add('turn'); }
-  last = i; $('#ct').focus({ preventScroll: true }); d.scrollTop = 0;
+  P.cue?.(w); last = i; $('#ct').focus({ preventScroll: true }); d.scrollTop = 0;
   scrollTo({ top: w[mode][1] * u - innerHeight * .2, behavior: 'instant' });   // 關掉視窗時，背景停在這件作品
 }
 const route = () => { const id = location.hash.slice(1); if (P.enter?.(id)) return; if (W.some(w => w.id === id)) show(id); else if ($('#case').open) $('#case').close(); };
@@ -499,6 +502,6 @@ try { if (localStorage.getItem('den-off')) hush(true); } catch {}
 size(); route();
 }
 </script>
-<script src="play.js?v=c0d16666"></script>
+<script src="play.js?v=e32f85fb"></script>
 </body>
 </html>

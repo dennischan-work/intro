@@ -33,7 +33,8 @@ const options = home => {
     : '<a href="mailto:dennischan.works@gmail.com">寫信給我</a><button type="button" data-more>看其他方向</button><button class="q" type="button" data-free>自己逛逛</button>';
   say.classList.add('ask');
 };
-D.arrived = id => { if (id === 'hi') options(true); else say.classList.remove('ask'); };
+let shown = false;                                             // 開場時 Den 慢慢轉一圈，讓人看出他是立體的
+D.arrived = id => { if (id === 'hi') { options(true); if (!shown) { shown = true; setTimeout(() => { if (scrollY < 40 && !D.walking && !document.querySelector('dialog[open]')) D.den3?.show(); }, 2600); } } else say.classList.remove('ask'); };
 D.step = left => {
   const p = D.path; chip.hidden = !p; if (!p) return;
   chip.innerHTML = `${p.name} ${Math.max(1, p.ids.length - left)}／${p.ids.length} <i>✕</i>`; chip.setAttribute('aria-label', `結束「${p.name}」導覽`);
@@ -122,6 +123,86 @@ async function show(b) {                                      // 聚光燈掃過
    把唱片拖到唱盤上（或點一下）就播放 assets/music/wind.mp3，拿走就停；播放時可以調音量。放不出聲音時改開 YouTube。 */
 const WIND = { file: 'assets/music/wind.mp3', mv: 'https://youtu.be/uV7n6Xxnyc0' }, G = D.G, pill = $('#song'), audio = new Audio();
 audio.preload = 'none'; audio.loop = true;
+/* ---------- 內容頁裡的 Den：跳上圖片邊緣，用一兩句話簡介這件作品 ---------- */
+{
+  const cue = el('div', '', '<button class="den" type="button" aria-label="Den，可以拖著轉"><i></i></button><p class="bub"></p>'), box = $('#case'); cue.id = 'cue';
+  const me = cue.querySelector('.den'), solid = SOLID.den(me); let late = 0;
+  const talkNow = () => { cue.classList.add('on'); };
+  D.cue = w => { clearTimeout(late); if (!trip) solid.stop(); cue.classList.remove('on', 'land'); cue.lastChild.textContent = w.say || ''; if (!w.say) return; box.querySelector('.in').prepend(cue); if (trip) return; late = setTimeout(() => { talkNow(); late = setTimeout(() => solid.face(-1), 260); }, D.calm ? 0 : 450); };
+  me.onclick = () => solid.show();
+
+  /* ---------- 穿越：Den 跳進作品圖，飛過用這張圖的顏色砌成的像素隧道，盡頭就是內容頁 ---------- */
+  const cv = el('canvas'), g = cv.getContext('2d'), hero = SOLID.actor(), low = el('canvas'), lg = low.getContext('2d'); cv.id = 'warp'; cv.setAttribute('aria-hidden', 'true'); cv.setAttribute('popover', 'manual'); body.append(cv);
+  let trip = null; const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t, soft = t => t * t * (3 - 2 * t), back = t => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
+  const HOP = 300, FLY = 610, LAND = 340, RIM = [[255, 210, 63], [255, 243, 207], [87, 165, 209]], CREAM = '#fff3cf', FAR = 17;
+  const PAL = ['#1c2f52', '#24406b', '#2f5a88', '#3b7ba6', '#57a5d1', '#e8573a', '#ffd23f', '#152540'].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  /* 隧道磚塊的顏色取自作品圖；讀不到圖時用網站配色 */
+  const bricks = src => { const N = 16, t = el('canvas'); t.width = t.height = N; const q = t.getContext('2d', { willReadFrequently: true }); try { q.drawImage(src, 0, 0, N, N); const d = q.getImageData(0, 0, N, N).data; return (u, z) => { const i = ((z % N + N) % N * N + u % N) * 4; return [d[i], d[i + 1], d[i + 2]]; }; } catch { return (u, z) => PAL[(u * 7 + z * 13 + (u * z) % 5) % 8 | 0] || PAL[0]; } };
+  D.warp = (w, open) => {
+    if (D.calm || !cv.showPopover || !hero.ready) return false; if (trip) { if (trip.opened) return false; trip.cancel(); }
+    const card = $('#k-' + w.id), pic = card && (card.querySelector('img.p') || card.querySelector('.f')), r = pic?.getBoundingClientRect(), V = [innerWidth, innerHeight], seen = r && r.bottom > 60 && r.top < V[1] - 60, mid = [V[0] / 2, V[1] / 2];
+    const R = seen ? { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height } : { x: V[0] / 2, y: V[1] * .42, w: 220, h: 150 };
+    const o = D.den.getBoundingClientRect(), z0 = o.height / 158, from = [o.left + o.width / 2, o.top + o.height / 2 + z0 * 3], big = Math.min(2.3, V[1] / 400, V[0] / 215), hue = bricks(card && (card.querySelector('img.p') || card.querySelector('.f img')));
+    const Q = V[0] < 700 ? 4 : 5, W = low.width = Math.ceil(V[0] / Q), H = low.height = Math.ceil(V[1] / Q), im = lg.createImageData(W, H), px = im.data, wide = V[0] / V[1];
+    /* 磚塊：作品圖的顏色壓進夜色裡，每面牆 12 格寬；四面牆明暗不同，才有立體感 */
+    const NU = 12, LEN = 96, PACK = 4.6, wall = new Uint8Array(4 * NU * LEN * 3), NIGHT = [22, 34, 70];
+    for (let s = 0; s < 4; s++) for (let u = 0; u < NU; u++) for (let z = 0; z < LEN; z++) { const c = hue(u + s * 5, z), n = (u * 7 + z * 13 + s * 3 + (u * z) % 7) % 9, k = [.66, 1, .84, .76][s] * (.82 + n * .045), deep = n === 4 ? .06 : .3, i = ((s * NU + u) * LEN + z) * 3; for (let q = 0; q < 3; q++) wall[i + q] = Math.min(255, mix(c[q], NIGHT[q], deep) * k); }
+    /* 光：盡頭的內容頁往外照，加上每隔一段的細光框和它的暈光；先依「離盡頭多遠」算成一張表 */
+    const RIB = 11, FINE = 8, lamp = new Float32Array((FAR * PACK + 12) * FINE | 0), warm = new Float32Array(lamp.length), away = new Float32Array(lamp.length);
+    for (let i = 0; i < lamp.length; i++) { const q = i / FINE, n = Math.floor(q / RIB), off = Math.abs(q - n * RIB - RIB / 2); lamp[i] = .62 + .6 * Math.exp(-q / 8) + .6 * Math.exp(-off * .9); warm[i] = .34 * Math.exp(-q / 2.4); away[i] = Math.min(off, q < 3 ? q : 9); }
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(q => (q / 16 - .47) / 15);
+    const streak = Array.from({ length: 16 }, (_, i) => [(i + Math.random() * .7) / 16 * Math.PI * 2, Math.random()]);
+    const tunnel = (zp, cx, cy, rush) => {                        // zp＝離盡頭多遠，1 就是到了
+      const hw = H / 2, ox = cx / Q, oy = cy / Q; let j = 0;
+      for (let y = 0; y < H; y++) { const dy = (y + .5 - oy) / hw, ay = Math.abs(dy); for (let x = 0; x < W; x++, j += 4) {
+        const dx = (x + .5 - ox) / hw / wide, ax = Math.abs(dx), side = ax > ay, z = 1 / (side ? ax : ay); px[j + 3] = 255;
+        if (z > zp) { px[j] = 9; px[j + 1] = 20; px[j + 2] = 34; continue; }
+        const q = (zp - z) * PACK, f = q * FINE | 0;
+        let l = lamp[f] * (z < 1.5 ? .62 + (z - 1) * .76 : 1) * (z > 9 ? Math.max(.5, 1 - (z - 9) * .06) : 1);
+        l = Math.ceil((l + BAYER[(y & 3) * 4 + (x & 3)]) * 7) / 7;
+        if (away[f] < Math.max(.17, PACK * z * z / hw * (side ? .62 / wide : .62))) { const C = RIM[q < 2 ? 1 : (q / RIB | 0) % 2 ? 2 : 0], m = Math.min(1, Math.max(.6, 1.12 - z * .045)); px[j] = C[0] * m; px[j + 1] = C[1] * m; px[j + 2] = C[2] * m; continue; }
+        const u = ((side ? dy : dx) * z + 1) * NU / 2, u0 = u < 0 ? 0 : u >= NU ? NU - 1 : u | 0, i = (((side ? (dx < 0 ? 2 : 3) : dy < 0 ? 0 : 1) * NU + u0) * LEN + (q | 0) % LEN) * 3;
+        if (z < 4.2) { const fu = u - u0, fz = q % 1; if (fu < .09 || fz < .11) l *= .5; else if (fu < .2 || fz > .88) l *= 1.22; }
+        const h = warm[f]; px[j] = wall[i] * l + 255 * h; px[j + 1] = wall[i + 1] * l + 176 * h; px[j + 2] = wall[i + 2] * l * (1 - h) + 60 * h;
+      } }
+      lg.putImageData(im, 0, 0);
+      /* 速度線：從盡頭往外射的短像素線 */
+      if (rush > .02) { lg.fillStyle = '#fff3cf'; for (const [ang, off] of streak) { const k = (off + rush * 2.6) % 1, d0 = .3 + k * k * 1.1, n = 6 + k * 22 | 0; lg.globalAlpha = Math.min(.8, k * 1.2) * Math.min(1, rush * 5) * (rush > .8 ? (1 - rush) * 5 : 1); for (let e = 0; e < n; e++) { const d = (d0 + e * .006) * W * .5; lg.fillRect(Math.round(ox + Math.cos(ang) * d), Math.round(oy + Math.sin(ang) * d * .8), 1, 1); } } lg.globalAlpha = 1; }
+    };
+    const t0 = performance.now(), me2 = trip = { opened: false, cancel() { this.dead = true; trip = null; box.style.transform = box.style.transformOrigin = ''; if (!this.opened) box.classList.remove('warped'); D.den.style.visibility = ''; try { cv.hidePopover(); } catch {} } };
+    cv.width = V[0]; cv.height = V[1]; g.imageSmoothingEnabled = false; D.den3?.stop(); solid.stop(); cv.showPopover(); D.den.style.visibility = 'hidden';
+    let end = null, B0 = null, beat = 0;
+    const den = (x, y, k, roll, pose, sq = 1) => { if (beat++ % 2 === 0) hero.draw(pose); g.save(); g.translate(x, y); g.rotate(roll); g.scale(k * (2 - sq), k * sq); g.drawImage(hero.cv, -hero.S / 2, -hero.S / 2); g.restore(); };
+    const frame = now => {
+      if (me2.dead) return; if (location.hash !== '#' + w.id) return me2.cancel();
+      const t = now - t0, a = clamp(t / HOP), b = clamp((t - HOP) / FLY), c = clamp((t - HOP - FLY) / LAND), go = clamp((t - HOP * .45) / (HOP * .55 + FLY + LAND)), zp = 1 + (FAR - 1) * (1 - go) ** 1.75;
+      g.clearRect(0, 0, V[0], V[1]);
+      /* 作品圖變成洞口：先從中間打開，再放大到整個畫面 */
+      const iris = soft(clamp((a - .15) / .45)), grow = soft(clamp((t - HOP * .72) / 300)), w2 = mix(R.w * iris, V[0] * 1.02, grow), h2 = mix(R.h * iris, V[1] * 1.02, grow), px0 = mix(R.x, mid[0], grow), py0 = mix(R.y, mid[1], grow), sway = (1 - go) * clamp(b * 4) * V[0] * .045, cx = px0 + Math.sin(b * 6.5) * sway, cy = py0 + Math.cos(b * 5) * sway * .6 - sway * .6;
+      if (iris) {
+        tunnel(zp, cx, cy, b * (1 - c)); g.save(); g.beginPath(); g.rect(px0 - w2 / 2, py0 - h2 / 2, w2, h2); g.clip(); if (c > .72) g.globalAlpha = Math.ceil((1 - (c - .72) / .28) * 5) / 5; g.drawImage(low, 0, 0, W * Q, H * Q); g.restore();
+        if (grow < 1) { g.strokeStyle = '#0a1424'; g.lineWidth = 14; g.strokeRect(px0 - w2 / 2, py0 - h2 / 2, w2, h2); g.strokeStyle = '#ffd23f'; g.lineWidth = 7; g.strokeRect(px0 - w2 / 2, py0 - h2 / 2, w2, h2); }
+        /* 盡頭的內容頁：真的頁面縮小放在那裡，越來越近 */
+        if (grow === 1 && !me2.opened) { me2.opened = true; box.classList.add('warped'); open(); cv.hidePopover(); cv.showPopover(); B0 = [box.offsetLeft, box.offsetTop, box.offsetWidth, box.offsetHeight]; if (cue.isConnected && cue.lastChild.textContent) { const d = me.getBoundingClientRect(), k = me.offsetHeight / 152; end = [d.left + 50 * k, cue.getBoundingClientRect().bottom - 4 - me.offsetHeight + 82 * k, k]; } box.style.transformOrigin = '50% 50%'; }
+        const s = 1 / zp, B = B0 || [mid[0] - Math.min(480, mid[0]), 20, Math.min(960, V[0]), V[1] - 40], X = cx + (B[0] - mid[0]) * s, Y = cy + (B[1] - mid[1]) * s, rim = Math.max(2, 5 * s);
+        if (me2.opened) { box.style.transform = c < 1 ? `translate(${cx - mid[0]}px,${cy - mid[1]}px) scale(${s})` : ''; const e = V[0] > 600 ? 8 * s : 0; if (!e && c <= .72) { g.fillStyle = CREAM; g.fillRect(X - rim, Y - rim, B[2] * s + rim * 2, B[3] * s + rim * 2); } g.clearRect(X - e, Y - e, B[2] * s + e * 2, B[3] * s + e * 2); }
+        else if (iris === 1) { g.fillStyle = CREAM; g.fillRect(X - rim, Y - rim, B[2] * s + rim * 2, B[3] * s + rim * 2); g.fillStyle = '#0a1424'; g.fillRect(X, Y, B[2] * s, B[3] * s); }
+      }
+      /* Den：蹲、跳、轉身 → 張手飛、滾一圈、踢腿 → 伸腳、落地蹲一下 */
+      if (!b) { const e = clamp((a - .22) / .78), q = soft(e), dip = a < .22 ? Math.sin(a / .22 * Math.PI) * .16 : 0; den(mix(from[0], R.x, q), mix(from[1], R.y, q) - Math.sin(e * Math.PI) * Math.max(90, V[1] * .16) + dip * 60 * z0, mix(z0, big * .62, q), (R.x > from[0] ? 1 : -1) * Math.sin(e * Math.PI) * .22, { yaw: Math.PI * q, pitch: mix(.1, -.2, q), arm: e ? [2.5 * back(clamp(e * 1.8)), 2.5 * back(clamp(e * 1.8))] : [.35, .35], swing: e ? [0, 0] : [.7, .7], kick: [-.9 * Math.sin(e * Math.PI), .5 * Math.sin(e * Math.PI)] }, 1 - dip); }
+      else {
+        const f = soft(c), roll = Math.PI * 2 * soft(clamp((b - .18) / .6)), flap = Math.sin(b * Math.PI * 5), x = mix(mix(R.x, mid[0], soft(clamp(b * 2.6))), cx, .5), y = mix(mix(R.y, mid[1], soft(clamp(b * 2.6))), cy, .5) + V[1] * .05 * Math.sin(b * Math.PI), kick = Math.sin(b * Math.PI * 7) * .55 * (1 - c), sit = c > .78 ? Math.sin((c - .78) / .22 * Math.PI) * .13 : 0;
+        if (!c || end) den(mix(x, end ? end[0] : x, f), mix(y, end ? end[1] : y, f) - Math.sin(clamp(c / .8) * Math.PI) * V[1] * .1 + sit * 40, mix(mix(big * .62, big, back(clamp(b * 2.4))), end ? end[2] : big, soft(clamp(c / .8))), roll + Math.sin(b * Math.PI * 2) * .18 * (1 - c), { yaw: Math.PI + Math.PI * soft(clamp(c / .85)), pitch: mix(mix(-.2, -.55, clamp(b * 4)), .1, clamp(c * 1.6)), arm: [1.55 + flap * .4, 1.55 - flap * .4].map(q => mix(q, 0, soft(clamp((c - .35) / .65)))), kick: [kick - .35 * Math.sin(c * Math.PI), -kick - .35 * Math.sin(c * Math.PI)], leg: [.18 * (1 - c), .18 * (1 - c)] }, 1 - sit);
+      }
+      if (c < 1) return requestAnimationFrame(frame);
+      cue.classList.add('land', 'on'); me2.cancel();
+    };
+    requestAnimationFrame(frame); return true;
+  };
+  box.addEventListener('close', () => { box.classList.remove('warped'); if (trip?.opened) trip.cancel(); box.style.transform = ''; });
+  const w = box.open && D.W.find(w => '#' + w.id === location.hash); if (w) D.cue(w);
+}
+
 const dj = el('div', '', `<span class="table"><img class="base" src="${A}deck.png" alt=""></span><img class="cart" src="${A}cart.png" alt=""><button class="rec" type="button"><img src="${A}vinyl.png" alt="" draggable="false"></button><img class="arm" src="${A}arm.png" alt=""><span class="tip"></span>
   <div class="amp"><a target="_blank" rel="noopener" href="${WIND.mv}">看 MV</a><label>音量<input type="range" min="0" max="100" step="5" aria-label="音樂音量"></label></div><i class="nt">♪</i><i class="nt">♫</i><i class="nt">♪</i>`);
 const rec = dj.querySelector('.rec'), plate = dj.querySelector('.table'), tip = dj.querySelector('.tip'), dial = dj.querySelector('input');
